@@ -1,0 +1,65 @@
+
+name: Construir descargador portable para Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["main"]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Descargar codigo
+        uses: actions/checkout@v4
+
+      - name: Preparar Python de compilacion
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar PyInstaller
+        run: python -m pip install --upgrade pip pyinstaller
+
+      - name: Descargar yt-dlp para Windows
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path tools | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" -OutFile "tools/yt-dlp.exe"
+
+      - name: Descargar FFmpeg para Windows
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile "ffmpeg.zip"
+          Expand-Archive -Path "ffmpeg.zip" -DestinationPath "ffmpeg-temp" -Force
+          $ff = Get-ChildItem "ffmpeg-temp" -Filter "ffmpeg.exe" -Recurse | Select-Object -First 1
+          if (-not $ff) { throw "No se encontro ffmpeg.exe" }
+          Copy-Item $ff.FullName "tools/ffmpeg.exe"
+
+      - name: Compilar aplicacion
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name DescargadorMultimedia descargador_gui.py
+
+      - name: Preparar paquete portable
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "paquete-portable/tools", "paquete-portable/Descargas" | Out-Null
+          Copy-Item "dist/DescargadorMultimedia.exe" "paquete-portable/"
+          Copy-Item "tools/yt-dlp.exe", "tools/ffmpeg.exe" "paquete-portable/tools/"
+          @"
+          DESCARGADOR MULTIMEDIA - WINDOWS
+
+          Ejecuta DescargadorMultimedia.exe. No requiere instalar Python.
+          Incluye yt-dlp y FFmpeg en la carpeta tools.
+          Las descargas se guardan en Descargas.
+
+          Usa la aplicacion solo con contenido propio o cuya descarga tengas autorizada.
+          La disponibilidad depende de las condiciones del sitio y de la red utilizada.
+          "@ | Set-Content "paquete-portable/LEEME.txt" -Encoding UTF8
+          Compress-Archive -Path "paquete-portable/*" -DestinationPath "DescargadorMultimedia-Windows-Portable.zip" -Force
+
+      - name: Publicar paquete como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: DescargadorMultimedia-Windows-Portable
+          path: DescargadorMultimedia-Windows-Portable.zip
+          if-no-files-found: error
