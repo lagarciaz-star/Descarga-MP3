@@ -27,14 +27,28 @@ jobs:
           New-Item -ItemType Directory -Force -Path tools | Out-Null
           Invoke-WebRequest -Uri "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" -OutFile "tools/yt-dlp.exe"
 
+
       - name: Descargar FFmpeg para Windows
         shell: pwsh
         run: |
-          Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile "ffmpeg.zip"
+          New-Item -ItemType Directory -Force -Path tools | Out-Null
+
+          $url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip"
+
+          Invoke-WebRequest -Uri $url -OutFile "ffmpeg.zip"
+
           Expand-Archive -Path "ffmpeg.zip" -DestinationPath "ffmpeg-temp" -Force
-          $ff = Get-ChildItem "ffmpeg-temp" -Filter "ffmpeg.exe" -Recurse | Select-Object -First 1
-          if (-not $ff) { throw "No se encontro ffmpeg.exe" }
+
+          $ff = Get-ChildItem "ffmpeg-temp" -Filter "ffmpeg.exe" -Recurse |
+                Where-Object { $_.FullName -match '\\bin\\ffmpeg.exe$' } |
+                Select-Object -First 1
+
+          if (-not $ff) {
+              throw "No se encontro ffmpeg.exe"
+          }
+
           Copy-Item $ff.FullName "tools/ffmpeg.exe"
+
 
       - name: Compilar aplicacion
         run: pyinstaller --noconfirm --clean --onefile --windowed --name DescargadorMultimedia descargador_gui.py
